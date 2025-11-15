@@ -1,0 +1,22 @@
+---
+# All hosts – global settings
+app_name: "advanced-lamp"
+app_version: "1.0.0"
+admin_email: "admin@company.com"
+
+# OS-specific packages (dynamic)
+apache_package: "{{ 'apache2' if ansible_os_family == 'Debian' else 'httpd' }}"
+mysql_package: "{{ 'mysql-server' if ansible_os_family == 'Debian' else 'mariadb-server' }}"
+mysql_service: "{{ 'mysql' if ansible_os_family == 'Debian' else 'mariadb' }}"
+
+# Environment-dependent settings
+backup_enabled: "{{ app_env == 'production' }}"
+monitoring_enabled: "{{ app_env == 'production' }}"
+log_level: "{{ 'DEBUG' if debug_mode else 'INFO' }}"
+
+# Vault mappings (will resolve from vault.yml)
+mysql_root_password: "{{ vault_mysql_root_password | default('changeme_root') }}"
+mysql_app_password: "{{ vault_mysql_app_password | default('changeme_app') }}"
+ssl_cert_path: "{{ vault_ssl_cert_path | default('/etc/ssl/certs/server.crt') }}"
+ssl_key_path: "{{ vault_ssl_key_path | default('/etc/ssl/private/server.key') }}"
+admin_password: "{{ vault_admin_password | default('changeme_admin') }}"

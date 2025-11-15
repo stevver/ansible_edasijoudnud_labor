@@ -1,0 +1,112 @@
+---
+- name: "LAMP Stack Deployment with Advanced Configuration"
+  hosts: all
+  become: yes
+  gather_facts: yes
+
+  tasks:
+
+    - name: "Update package cache (Debian/Ubuntu)"
+      package:
+        update_cache: yes
+      when: ansible_os_family == "Debian"
+
+    - name: "Install Apache"
+      package:
+        name: "{{ apache_package }}"
+        state: present
+      notify:
+        - "start apache"
+        - "enable apache"
+
+    - name: "Enable required Apache modules"
+      command: "a2enmod headers ssl"
+      notify: "reload apache"
+      when: ansible_os_family == "Debian"
+
+    - name: "Create virtual host directories"
+      file:
+        path: "{{ item.document_root }}"
+        state: directory
+        owner: www-data
+        group: www-data
+        mode: '0755'
+      loop: "{{ virtual_hosts }}"
+      when: virtual_hosts is defined
+
+    - name: "Generate virtual host configurations"
+      template:
+        src: apache_vhost.conf.j2
+        dest: "/etc/apache2/sites-available/{{ item.name }}.conf"
+        backup: yes
+      loop: "{{ virtual_hosts }}"
+      notify: "reload apache"
+      when: virtual_hosts is defined
+
+    - name: "Enable virtual hosts"
+      command: "a2ensite {{ item.name }}"
+      args:
+        creates: "/etc/apache2/sites-enabled/{{ item.name }}.conf"
+      loop: "{{ virtual_hosts }}"
+      notify: "reload apache"
+      when: virtual_hosts is defined
+
+    # MySQL config deployment example
+    - name: "Install MySQL server"
+      package:
+        name: "{{ mysql_package }}"
+        state: present
+      when: "'dbservers' in group_names"
+
+    - name: "Deploy MySQL configuration"
+      template:
+        src: mysql.cnf.j2
+        dest: "/etc/mysql/conf.d/99-custom.cnf"
+      notify: "restart mysql"
+      when: "'dbservers' in group_names"
+
+    # PHP-FPM config deployment example (basic)
+    - name: "Install PHP-FPM"
+      package:
+        name: "php{{ php_version }}-fpm"
+        state: present
+      when: "'webservers' in group_names and ansible_os_family == 'Debian'"
+
+    - name: "Deploy PHP-FPM pool config"
+      template:
+        src: php-fpm.conf.j2
+        dest: "/etc/php/{{ php_version }}/fpm/pool.d/{{ app_name }}.conf"
+      notify: "restart php-fpm"
+      when: "'webservers' in group_names and ansible_os_family == 'Debian'"
+
+  handlers:
+
+    - name: "start apache"
+      service:
+        name: "{{ apache_package }}"
+        state: started
+
+    - name: "enable apache"
+      service:
+        name: "{{ apache_package }}"
+        enabled: yes
+
+    - name: "reload apache"
+      service:
+        name: "{{ apache_package }}"
+        state: reloaded
+
+    - name: "restart apache"
+      service:
+        name: "{{ apache_package }}"
+        state: restarted
+
+    - name: "restart mysql"
+      service:
+        name: "{{ mysql_service }}"
+        state: restarted
+
+    - name: "restart php-fpm"
+      service:
+        name: "php{{ php_version }}-fpm"
+        state: restarted
